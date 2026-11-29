@@ -1,0 +1,29 @@
+# Environment & rahasia (JANGAN di-commit)
+.env
+.env.local
+.env.*.local
+
+# Node.js / Hardhat / Frontend
+node_modules/
+cache/
+artifacts/
+coverage/
+typechain-types/
+dist/
+build/
+
+# Python virtual environment & cache
+venv/
+.venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+
+# Sistem operasi & editor
+.DS_Store
+Thumbs.db
+.vscode/
+

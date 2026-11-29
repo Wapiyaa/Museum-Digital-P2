@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+python-multipart
+pillow
+numpy
+pandas
+scikit-learn
+scikit-image
+opencv-python
+torch
+torchvision
+google-genai
+python-dotenv
