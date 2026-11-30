@@ -12,7 +12,7 @@
       "macro_precision": 0.3403,
       "macro_recall": 0.3333,
       "macro_f1": 0.3226,
-      "avg_inference_ms": 0.029,
+      "avg_inference_ms": 0.012,
       "confusion_matrix": [
         [
           5,
@@ -37,7 +37,7 @@
       "macro_precision": 0.9697,
       "macro_recall": 0.9667,
       "macro_f1": 0.9666,
-      "avg_inference_ms": 51.775,
+      "avg_inference_ms": 15.7,
       "confusion_matrix": [
         [
           9,
@@ -58,11 +58,11 @@
     },
     {
       "model": "MobileNetV2 (Fine-Tuned)",
-      "accuracy": 0.9333,
-      "macro_precision": 0.9444,
-      "macro_recall": 0.9333,
-      "macro_f1": 0.9346,
-      "avg_inference_ms": 57.764,
+      "accuracy": 0.9667,
+      "macro_precision": 0.9697,
+      "macro_recall": 0.9667,
+      "macro_f1": 0.9666,
+      "avg_inference_ms": 17.644,
       "confusion_matrix": [
         [
           9,
@@ -76,8 +76,8 @@
         ],
         [
           0,
-          1,
-          9
+          0,
+          10
         ]
       ]
     }
