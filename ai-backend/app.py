@@ -1,5 +1,6 @@
 import io
 import os
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -40,6 +41,10 @@ app.add_middleware(
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = BASE_DIR / "model_museum.pth"
 CLASSES = ["Patung / Arca", "Keramik / Gerabah", "Manuskrip / Prasasti"]
+
+from dotenv import load_dotenv
+load_dotenv(BASE_DIR.parent / ".env")
+load_dotenv(BASE_DIR / ".env")
 
 CLASS_DRAFTS = {
     "Patung / Arca": "Koleksi arca atau patung bersejarah yang tercatat dalam katalog museum digital.",
@@ -115,10 +120,18 @@ def _fallback_catalog_answer(req: ChatRequest) -> str:
 
 def _generate_llm_answer(req: ChatRequest) -> str:
     api_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
-    model_name = (os.getenv("GEMINI_CHAT_MODEL") or "gemini-2.5-flash").strip()
+    primary_model = (os.getenv("GEMINI_CHAT_MODEL") or "gemini-3.8-flash").strip()
 
     if not api_key or genai is None:
         return _fallback_catalog_answer(req)
+
+    # Model utama dulu, lalu cadangan bila server Gemini sibuk (503), lambat, atau model ditolak.
+    fallback_models = [
+        m.strip()
+        for m in (os.getenv("GEMINI_FALLBACK_MODELS") or "gemini-3.5-flash-lite,gemini-3.5-flash").split(",")
+        if m.strip()
+    ]
+    models_to_try = [primary_model] + [m for m in fallback_models if m != primary_model]
 
     prompt = (
         "Anda adalah Pemandu Dialog Katalog resmi Museum Digital Terpadu.\n"
@@ -132,18 +145,29 @@ def _generate_llm_answer(req: ChatRequest) -> str:
         f"Pertanyaan Pengunjung: {req.question}"
     )
 
+    # Batas waktu per panggilan (milidetik) supaya web tidak menggantung bila Gemini lambat.
+    timeout_ms = int(os.getenv("GEMINI_TIMEOUT_MS") or "12000")
     try:
-        client = genai.Client(api_key=api_key)
-        response = client.models.generate_content(
-            model=model_name,
-            contents=prompt,
-        )
-        text = (getattr(response, "text", None) or "").strip()
-        return text if text else _fallback_catalog_answer(req)
+        from google.genai import types as genai_types
+        client = genai.Client(api_key=api_key, http_options=genai_types.HttpOptions(timeout=timeout_ms))
     except Exception as exc:
-        print(f"Peringatan LLM ({exc}), memakai fallback katalog.")
-        return _fallback_catalog_answer(req)
+        print(f"Peringatan: batas waktu tidak dapat dipasang ({exc}); memakai klien standar.")
+        client = genai.Client(api_key=api_key)
 
+    for model_name in models_to_try:
+        started = time.time()
+        try:
+            response = client.models.generate_content(model=model_name, contents=prompt)
+            text = (getattr(response, "text", None) or "").strip()
+            if text:
+                print(f"Gemini menjawab memakai {model_name} ({time.time() - started:.1f} dtk).")
+                return text
+            print(f"Peringatan LLM [{model_name}]: jawaban kosong.")
+        except Exception as exc:
+            print(f"Peringatan LLM [{model_name}] setelah {time.time() - started:.1f} dtk: {exc}")
+
+    print("Semua model Gemini gagal, memakai jawaban cadangan katalog.")
+    return _fallback_catalog_answer(req)
 
 @app.get("/")
 def root():
@@ -186,3 +210,24 @@ def chat_with_guide(req: ChatRequest):
         raise HTTPException(status_code=400, detail="Pertanyaan tidak boleh kosong.")
     answer = _generate_llm_answer(req)
     return ChatResponse(answer=answer)
+
+# ---- DIAGNOSIS SEMENTARA (hapus sebelum dikumpulkan) ----
+@app.get("/debug/llm")
+def debug_llm():
+    key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
+    model_name = (os.getenv("GEMINI_CHAT_MODEL") or "gemini-2.5-flash").strip()
+    info = {
+        "key_terbaca": bool(key),
+        "panjang_key": len(key),
+        "awalan_key": key[:4],
+        "paket_genai_terpasang": genai is not None,
+        "model": model_name,
+    }
+    if key and genai is not None:
+        try:
+            client = genai.Client(api_key=key)
+            r = client.models.generate_content(model=model_name, contents="Balas satu kata saja: halo")
+            info["tes_gemini"] = "BERHASIL: " + (getattr(r, "text", "") or "")[:60]
+        except Exception as exc:
+            info["tes_gemini"] = f"GAGAL: {exc}"
+    return info
